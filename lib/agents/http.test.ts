@@ -682,7 +682,7 @@ describe("UTF-8 decoding of buffered bodies", () => {
     ).resolves.toEqual({ name: text });
   });
 
-  it("preserves non-ASCII JSON when the response has no readable stream", async () => {
+  it("refuses a non-empty response that has no readable stream", async () => {
     const payload = JSON.stringify({ name: text });
     const response = new Response(payload, {
       status: 200,
@@ -695,7 +695,7 @@ describe("UTF-8 decoding of buffered bodies", () => {
         "https://a.example.com/meta",
         "Metadata",
       ),
-    ).resolves.toEqual({ name: text });
+    ).rejects.toMatchObject({ code: "unbounded_response" });
   });
 
   it("does not depend on the Response implementation decoding bytes", async () => {
@@ -803,8 +803,8 @@ describe("UTF-8 decoding of buffered bodies", () => {
       expect(arrayBuffer).not.toHaveBeenCalled();
     });
 
-    it("still rejects a body that is larger than it declared", async () => {
-      const { response } = streamless("x".repeat(2000), {
+    it("refuses a body that declares a small length", async () => {
+      const { response, arrayBuffer } = streamless("x".repeat(2000), {
         "content-length": "10",
       });
       await expect(
@@ -814,11 +814,12 @@ describe("UTF-8 decoding of buffered bodies", () => {
           "Metadata",
           { maxResponseBytes: 1000 },
         ),
-      ).rejects.toMatchObject({ code: "response_too_large" });
+      ).rejects.toMatchObject({ code: "unbounded_response" });
+      expect(arrayBuffer).not.toHaveBeenCalled();
     });
 
-    it("reads an under-limit body that declares its length", async () => {
-      const { response } = streamless('{"ok":true}', {
+    it("refuses an under-limit body that declares its length", async () => {
+      const { response, arrayBuffer } = streamless('{"ok":true}', {
         "content-length": "11",
       });
       await expect(
@@ -828,7 +829,8 @@ describe("UTF-8 decoding of buffered bodies", () => {
           "Metadata",
           { maxResponseBytes: 1000 },
         ),
-      ).resolves.toEqual({ ok: true });
+      ).rejects.toMatchObject({ code: "unbounded_response" });
+      expect(arrayBuffer).not.toHaveBeenCalled();
     });
 
     it("does not require a length for an empty-body status", async () => {
@@ -843,16 +845,28 @@ describe("UTF-8 decoding of buffered bodies", () => {
       ).resolves.toMatchObject({ status: 204 });
     });
 
-    it("keeps bounded stream-less POST responses working", async () => {
-      const { response } = streamless('{"access_token":"t"}', {
+    it("refuses a stream-less POST response with a declared length", async () => {
+      const { response, arrayBuffer } = streamless('{"access_token":"t"}', {
         "content-length": "20",
       });
+      await expect(
+        postForm(
+          mockFetch(() => response),
+          "https://a.example.com/token",
+          { a: "1" },
+        ),
+      ).rejects.toMatchObject({ code: "unbounded_response" });
+      expect(arrayBuffer).not.toHaveBeenCalled();
+    });
+
+    it("still accepts a response whose body is null", async () => {
       const result = await postForm(
-        mockFetch(() => response),
+        mockFetch(() => new Response(null, { status: 200 })),
         "https://a.example.com/token",
         { a: "1" },
       );
-      expect(await result.json()).toEqual({ access_token: "t" });
+      expect(result.status).toBe(200);
+      expect(await result.text()).toBe("");
     });
   });
 
@@ -1999,12 +2013,8 @@ describe("deadline expiring while decoding and parsing", () => {
     },
   );
 
-  it("applies the same check when the response has no readable stream", async () => {
-    const response = new Response('{"ok":true}', {
-      status: 200,
-      headers: { "content-length": "11" },
-    });
-    Object.defineProperty(response, "body", { value: undefined });
+  it("applies the same check when the response body is null", async () => {
+    const response = new Response(null, { status: 200 });
     const elapsed = await withClockJump(async (advance) => {
       const spy = advanceAfterDecode(advance);
       try {

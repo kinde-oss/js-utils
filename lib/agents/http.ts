@@ -445,14 +445,10 @@ const bufferResponse = async (
       offset += chunk.byteLength;
     }
   } else {
-    if (
-      response.body !== null &&
-      !NULL_BODY_STATUSES.has(response.status) &&
-      !Number.isFinite(declared)
-    ) {
+    if (response.body !== null && !NULL_BODY_STATUSES.has(response.status)) {
       throw new AgentAuthError(
         "unbounded_response",
-        `The transport returned a body that cannot be read as a stream and declares no Content-Length, so the ${maxBytes} byte limit cannot be enforced. Use a bounded fetch such as createSafeFetch.`,
+        `The transport returned a body that cannot be read as a stream, so the ${maxBytes} byte limit cannot be enforced. Use a bounded streaming fetch such as createSafeFetch.`,
       );
     }
     bytes = new Uint8Array(await response.arrayBuffer());
