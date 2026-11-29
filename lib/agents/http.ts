@@ -18,11 +18,40 @@ const PRIVATE_SUFFIXES = [
 const isReactNative = (): boolean =>
   typeof navigator !== "undefined" && navigator.product === "ReactNative";
 
-export const resolveFetch = (custom?: FetchLike): FetchLike => {
+const isNodeRuntime = (): boolean =>
+  typeof process !== "undefined" &&
+  typeof process.versions === "object" &&
+  process.versions !== null &&
+  typeof process.versions.node === "string";
+
+type TransportOptions = Pick<
+  FetchOptions,
+  "allowPrivateNetworks" | "timeoutMs" | "maxResponseBytes"
+>;
+
+let defaultTransport: ((options: TransportOptions) => FetchLike) | undefined;
+
+export const setDefaultTransport = (
+  factory: ((options: TransportOptions) => FetchLike) | undefined,
+): void => {
+  defaultTransport = factory;
+};
+
+export const resolveFetch = (
+  custom?: FetchLike,
+  options: TransportOptions = {},
+): FetchLike => {
   if (!custom && isReactNative()) {
     throw new AgentAuthError(
       "unsupported_transport",
       "The default React Native fetch follows redirects before JavaScript can validate them. Pass a fetch implementation that honors redirect: manual and redirect: error.",
+    );
+  }
+  if (!custom && !options.allowPrivateNetworks && isNodeRuntime()) {
+    if (defaultTransport) return defaultTransport(options);
+    throw new AgentAuthError(
+      "unsafe_transport",
+      "On Node.js the default fetch resolves hostnames without validating the resulting addresses, so a discovered hostname can reach a private network. Import from @kinde/js-utils/agents on Node.js, pass fetch: createSafeFetch() from @kinde/js-utils/agents/node, or set allowPrivateNetworks to opt out.",
     );
   }
   const impl = custom ?? globalThis.fetch;

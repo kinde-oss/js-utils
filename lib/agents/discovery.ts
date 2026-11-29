@@ -138,7 +138,7 @@ const fetchProtectedResourceMetadata = async (
 ): Promise<ProtectedResourceMetadata> => {
   assertAllowedUrl(metadataUrl, "resource_metadata", options);
   const metadata = await fetchJson<ProtectedResourceMetadata>(
-    resolveFetch(options.fetch),
+    resolveFetch(options.fetch, options),
     metadataUrl,
     "Protected resource metadata request",
     options,
@@ -167,7 +167,7 @@ const fetchAuthorizationServerMetadata = async (
   options: FetchOptions,
 ): Promise<AuthorizationServerMetadata> => {
   assertAllowedUrl(issuer, "authorization server issuer", options);
-  const fetchImpl = resolveFetch(options.fetch);
+  const fetchImpl = resolveFetch(options.fetch, options);
 
   const candidates = [
     buildWellKnownUrl(issuer, "oauth-authorization-server"),
@@ -256,7 +256,7 @@ export const discoverAgentAuth = async (
     );
   }
   assertSecureUrl(resourceUrl, "resourceUrl");
-  resolveFetch(options.fetch);
+  resolveFetch(options.fetch, options);
 
   const challengeMetadataUrl = challenge?.resourceMetadata;
   const candidates = challengeMetadataUrl

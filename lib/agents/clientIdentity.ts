@@ -60,7 +60,7 @@ export const registerClient = async (
   };
 
   const response = await postJson(
-    resolveFetch(options.fetch),
+    resolveFetch(options.fetch, options),
     registrationEndpoint,
     payload,
     options,

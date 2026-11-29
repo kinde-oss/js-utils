@@ -22,6 +22,7 @@ export type AgentAuthErrorCode =
   | "unsupported_token_auth_method"
   | "response_too_large"
   | "unsupported_transport"
+  | "unsafe_transport"
   | "unbounded_response"
   | "unsupported_content_encoding"
   | (string & {});

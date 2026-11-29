@@ -17,6 +17,7 @@ export default defineConfig({
         "js-utils": resolve(rootDir, "lib/main.ts"),
         agents: resolve(rootDir, "lib/agents/index.ts"),
         "agents-node": resolve(rootDir, "lib/agents/node.ts"),
+        "agents-default-node": resolve(rootDir, "lib/agents/index.node.ts"),
       },
       formats: ["es", "cjs"],
       name: "@kinde/js-utils",

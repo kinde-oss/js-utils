@@ -6,6 +6,7 @@ import {
   postForm,
   postJson,
   resolveFetch,
+  setDefaultTransport,
 } from "./http";
 import { jsonResponse, mockFetch } from "./testUtils";
 
@@ -29,6 +30,7 @@ describe("resolveFetch on React Native", () => {
   });
 
   it("keeps the default fetch on runtimes that enforce the policy", () => {
+    vi.stubGlobal("process", { versions: {} });
     expect(resolveFetch()).toBe(globalThis.fetch);
     vi.stubGlobal("navigator", { product: "Gecko" });
     expect(resolveFetch()).toBe(globalThis.fetch);
@@ -62,6 +64,150 @@ describe("resolveFetch on React Native", () => {
       }),
     ).rejects.toMatchObject({ code: "unsupported_transport" });
     expect(sent).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolveFetch on Node.js", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("refuses the default fetch because it does not validate resolved addresses", () => {
+    expect(() => resolveFetch()).toThrowError(
+      expect.objectContaining({ code: "unsafe_transport" }),
+    );
+    expect(() => resolveFetch(undefined, {})).toThrowError(
+      expect.objectContaining({ code: "unsafe_transport" }),
+    );
+    expect(() =>
+      resolveFetch(undefined, { allowPrivateNetworks: false }),
+    ).toThrowError(expect.objectContaining({ code: "unsafe_transport" }));
+  });
+
+  it("uses a custom fetch that the caller supplies", () => {
+    const custom = mockFetch(() => jsonResponse({}));
+    expect(resolveFetch(custom)).toBe(custom);
+    expect(resolveFetch(custom, { allowPrivateNetworks: false })).toBe(custom);
+  });
+
+  describe("with a registered default transport", () => {
+    afterEach(() => {
+      setDefaultTransport(undefined);
+    });
+
+    it("uses it on Node with the caller's limits when no fetch is passed", () => {
+      const safe = mockFetch(() => jsonResponse({}));
+      const factory = vi.fn(() => safe);
+      setDefaultTransport(factory);
+      const options = { timeoutMs: 1234, maxResponseBytes: 99 };
+      expect(resolveFetch(undefined, options)).toBe(safe);
+      expect(factory).toHaveBeenCalledWith(options);
+    });
+
+    it("prefers a fetch the caller passes", () => {
+      const factory = vi.fn(() => mockFetch(() => jsonResponse({})));
+      setDefaultTransport(factory);
+      const custom = mockFetch(() => jsonResponse({}));
+      expect(resolveFetch(custom)).toBe(custom);
+      expect(factory).not.toHaveBeenCalled();
+    });
+
+    it("is not used when private networks are explicitly allowed", () => {
+      const factory = vi.fn(() => mockFetch(() => jsonResponse({})));
+      setDefaultTransport(factory);
+      expect(resolveFetch(undefined, { allowPrivateNetworks: true })).toBe(
+        globalThis.fetch,
+      );
+      expect(factory).not.toHaveBeenCalled();
+    });
+
+    it("is not used on a runtime that is not Node.js", () => {
+      const factory = vi.fn(() => mockFetch(() => jsonResponse({})));
+      setDefaultTransport(factory);
+      vi.stubGlobal("process", { versions: {} });
+      expect(resolveFetch()).toBe(globalThis.fetch);
+      expect(factory).not.toHaveBeenCalled();
+    });
+
+    it("fails closed again once it is unregistered", () => {
+      setDefaultTransport(() => mockFetch(() => jsonResponse({})));
+      setDefaultTransport(undefined);
+      expect(() => resolveFetch()).toThrowError(
+        expect.objectContaining({ code: "unsafe_transport" }),
+      );
+    });
+  });
+
+  it("keeps the default fetch when private networks are explicitly allowed", () => {
+    expect(resolveFetch(undefined, { allowPrivateNetworks: true })).toBe(
+      globalThis.fetch,
+    );
+  });
+
+  it("keeps the default fetch on a runtime that is not Node.js", () => {
+    vi.stubGlobal("process", undefined);
+    expect(resolveFetch()).toBe(globalThis.fetch);
+    vi.stubGlobal("process", { versions: {} });
+    expect(resolveFetch()).toBe(globalThis.fetch);
+  });
+
+  it("sends nothing from discovery, registration, exchange, refresh and revocation without a custom fetch", async () => {
+    const sent = vi.spyOn(globalThis, "fetch");
+    const { discoverAgentAuth } = await import("./discovery");
+    const { registerClient } = await import("./clientIdentity");
+    const { exchangeCode, refreshAccessToken, revokeToken } =
+      await import("./token");
+    const resource = "https://api.example.com/mcp";
+    const calls = [
+      discoverAgentAuth({ wwwAuthenticate: "Bearer", resourceUrl: resource }),
+      registerClient("https://auth.example.com/register", {
+        clientName: "a",
+        redirectUris: ["https://app.example.com/cb"],
+      }),
+      exchangeCode({
+        tokenEndpoint: "https://auth.example.com/token",
+        clientId: "c",
+        code: "x",
+        codeVerifier: "v",
+        redirectUri: "https://app.example.com/cb",
+        resource,
+      }),
+      refreshAccessToken({
+        tokenEndpoint: "https://auth.example.com/token",
+        clientId: "c",
+        refreshToken: "r",
+        resource,
+      }),
+      revokeToken({
+        revocationEndpoint: "https://auth.example.com/revoke",
+        clientId: "c",
+        token: "t",
+      }),
+    ];
+    for (const call of calls) {
+      await expect(call).rejects.toMatchObject({ code: "unsafe_transport" });
+    }
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("lets a caller opt out with allowPrivateNetworks and use the default fetch", async () => {
+    const sent = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        jsonResponse({ access_token: "t", token_type: "Bearer" }),
+      );
+    const { refreshAccessToken } = await import("./token");
+    await expect(
+      refreshAccessToken({
+        tokenEndpoint: "https://auth.example.com/token",
+        clientId: "c",
+        refreshToken: "r",
+        resource: "https://api.example.com/mcp",
+        allowPrivateNetworks: true,
+      }),
+    ).resolves.toMatchObject({ accessToken: "t" });
+    expect(sent).toHaveBeenCalledTimes(1);
   });
 });
 

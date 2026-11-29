@@ -85,7 +85,7 @@ export const exchangeCode = async (
 ): Promise<TokenSet> => {
   assertAllowedUrl(options.tokenEndpoint, "token_endpoint", options);
   const response = await postForm(
-    resolveFetch(options.fetch),
+    resolveFetch(options.fetch, options),
     options.tokenEndpoint,
     {
       grant_type: "authorization_code",
@@ -115,7 +115,7 @@ export const refreshAccessToken = async (
   const scopes = normalizeScope(options.scope);
   assertNoOpenId(scopes);
   const response = await postForm(
-    resolveFetch(options.fetch),
+    resolveFetch(options.fetch, options),
     options.tokenEndpoint,
     {
       grant_type: "refresh_token",
@@ -147,7 +147,7 @@ export const revokeToken = async (
   }
   assertAllowedUrl(options.revocationEndpoint, "revocation_endpoint", options);
   const response = await postForm(
-    resolveFetch(options.fetch),
+    resolveFetch(options.fetch, options),
     options.revocationEndpoint,
     {
       token: options.token,
