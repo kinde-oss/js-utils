@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildAuthorizationUrl,
@@ -251,6 +252,32 @@ describe("buildAuthorizationUrl crypto adapter", () => {
       await digestWithNode(new TextEncoder().encode(result.codeVerifier)),
     );
     expect(result.url.searchParams.get("code_challenge")).toBe(expected);
+  });
+
+  it("does not need a global TextEncoder when the adapter supplies both functions", async () => {
+    const received: Uint8Array[] = [];
+    const sha256 = async (data: Uint8Array) => {
+      received.push(data);
+      return new Uint8Array(createHash("sha256").update(data).digest());
+    };
+    vi.stubGlobal("TextEncoder", undefined);
+
+    const result = await buildAuthorizationUrl({
+      ...options,
+      crypto: {
+        getRandomValues: (array) =>
+          realCrypto.getRandomValues(array as Uint8Array<ArrayBuffer>),
+        sha256,
+      },
+    });
+
+    const verifier = result.codeVerifier;
+    expect(received).toHaveLength(1);
+    expect(received[0]).toBeInstanceOf(Uint8Array);
+    expect(Buffer.from(received[0]).toString("latin1")).toBe(verifier);
+    expect(result.url.searchParams.get("code_challenge")).toBe(
+      createHash("sha256").update(verifier, "latin1").digest("base64url"),
+    );
   });
 
   it("accepts an ArrayBuffer digest from the adapter", async () => {

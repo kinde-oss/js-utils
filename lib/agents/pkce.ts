@@ -62,6 +62,9 @@ export const generatePkcePair = async (
   codeChallenge: string;
 }> => {
   const codeVerifier = randomBase64Url(32, adapter);
-  const digest = await sha256(new TextEncoder().encode(codeVerifier), adapter);
+  const digest = await sha256(
+    new Uint8Array(Array.from(codeVerifier, (char) => char.charCodeAt(0))),
+    adapter,
+  );
   return { codeVerifier, codeChallenge: base64UrlEncode(digest) };
 };
