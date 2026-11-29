@@ -249,6 +249,49 @@ describe("registerClient", () => {
     },
   );
 
+  it("drops a client_secret that the server returns for an explicit none method", async () => {
+    const result = await registerClient(
+      serverMetadata.registration_endpoint,
+      registration,
+      {
+        fetch: mockFetch(() =>
+          jsonResponse({
+            client_id: "dcr-1",
+            client_secret: "s",
+            token_endpoint_auth_method: "none",
+            registration_access_token: "t",
+          }),
+        ),
+      },
+    );
+    expect(result).toEqual({
+      method: "dcr",
+      clientId: "dcr-1",
+      registrationAccessToken: "t",
+    });
+    expect(JSON.stringify(result)).not.toContain('"s"');
+  });
+
+  it.each([undefined, "client_secret_post"])(
+    "keeps the client_secret when the assigned method is %s",
+    async (assigned) => {
+      const result = await registerClient(
+        serverMetadata.registration_endpoint,
+        registration,
+        {
+          fetch: mockFetch(() =>
+            jsonResponse({
+              client_id: "dcr-1",
+              client_secret: "s",
+              ...(assigned && { token_endpoint_auth_method: assigned }),
+            }),
+          ),
+        },
+      );
+      expect(result).toMatchObject({ clientId: "dcr-1", clientSecret: "s" });
+    },
+  );
+
   it("accepts a secret-free response assigned the none method", async () => {
     await expect(
       registerClient(serverMetadata.registration_endpoint, registration, {

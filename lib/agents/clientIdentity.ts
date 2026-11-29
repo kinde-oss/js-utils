@@ -120,7 +120,7 @@ export const registerClient = async (
   return {
     method: "dcr",
     clientId,
-    ...(clientSecret && { clientSecret }),
+    ...(assignedAuthMethod !== "none" && clientSecret && { clientSecret }),
     ...(registrationAccessToken && { registrationAccessToken }),
     ...(registrationClientUri && { registrationClientUri }),
   };
