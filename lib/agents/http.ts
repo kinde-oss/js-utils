@@ -134,6 +134,7 @@ const isPrivateIpv6 = (host: string): boolean => {
   return (
     (first & 0xfe00) === 0xfc00 ||
     (first & 0xffc0) === 0xfe80 ||
+    (first & 0xffc0) === 0xfec0 ||
     (first & 0xff00) === 0xff00
   );
 };

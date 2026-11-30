@@ -232,6 +232,8 @@ describe("isPrivateHost", () => {
     "[::1]",
     "[::]",
     "[fe80::1]",
+    "[fec0::1]",
+    "[feff::1]",
     "[fc00::1]",
     "[fd12:3456::1]",
     "[ff02::1]",
@@ -253,6 +255,8 @@ describe("isPrivateHost", () => {
     "198.20.0.1",
     "[2606:4700::1111]",
     "[::ffff:808:808]",
+    "[fe7f::1]",
+    "[fb00::1]",
   ])("treats %s as public", (host) => {
     expect(isPrivateHost(host)).toBe(false);
   });

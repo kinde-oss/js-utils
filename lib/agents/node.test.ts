@@ -90,6 +90,7 @@ describe("createSafeFetch destination policy", () => {
     ["metadata", [["169.254.169.254", 4]]],
     ["ipv6 loopback", [["::1", 6]]],
     ["ipv6 unique-local", [["fd12:3456::1", 6]]],
+    ["ipv6 site-local", [["fec0::1", 6]]],
     ["ipv4-mapped ipv6", [["::ffff:10.0.0.5", 6]]],
     [
       "mixed public and private",
