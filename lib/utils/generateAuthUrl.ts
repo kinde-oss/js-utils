@@ -1,9 +1,11 @@
-import { base64UrlEncode, getInsecureStorage, StorageKeys } from "../main";
+import { StorageKeys } from "../sessionManager";
 import { IssuerRouteTypes, LoginOptions, PromptTypes } from "../types";
+import { base64UrlEncode } from "./base64UrlEncode";
 import { generateSecureRandomString } from "./generateRandomString";
 import { mapLoginMethodParamsForUrl } from "./mapLoginMethodParamsForUrl";
 import { rememberStepUpRequest } from "./stepUp/params";
 import { snakeToCamelCase } from "./snakeToCamelCase";
+import { getInsecureStorage } from "./token";
 
 const whiteListedProperties = [
   // UTM tags
