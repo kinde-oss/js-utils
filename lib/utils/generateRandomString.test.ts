@@ -1,12 +1,20 @@
-import { generateRandomString } from "./generateRandomString";
+import {
+  generateRandomString,
+  generateSecureRandomString,
+} from "./generateRandomString";
 import { describe, it, expect } from "vitest";
 
 describe("generateRandomString", () => {
-  it("should generate a string of the specified length", () => {
-    const length = 10;
-    const result = generateRandomString(length);
-    expect(result).toHaveLength(length);
+  it.each([1, 10, 15])("returns exactly %i characters", (length) => {
+    expect(generateRandomString(length)).toHaveLength(length);
   });
+
+  it.each([-1, -2, 2.5, NaN, Infinity])(
+    "rejects invalid length %s",
+    (length) => {
+      expect(() => generateRandomString(length)).toThrow(RangeError);
+    },
+  );
 
   it("should generate a string containing only valid characters", () => {
     const length = 20;
@@ -36,4 +44,22 @@ describe("generateRandomString", () => {
     const result = generateRandomString(length);
     expect(result).toHaveLength(length);
   });
+});
+
+describe("generateSecureRandomString", () => {
+  it.each([0, 1, 15, 16, 32, 52])(
+    "returns exactly %i hex characters",
+    (length) => {
+      const result = generateSecureRandomString(length);
+      expect(result).toHaveLength(length);
+      expect(result).toMatch(/^[0-9a-f]*$/);
+    },
+  );
+
+  it.each([-1, -2, 2.5, NaN, Infinity])(
+    "rejects invalid length %s",
+    (length) => {
+      expect(() => generateSecureRandomString(length)).toThrow(RangeError);
+    },
+  );
 });

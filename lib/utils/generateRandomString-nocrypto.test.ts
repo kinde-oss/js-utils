@@ -20,11 +20,17 @@ describe("generateRandomString - no crypto", () => {
     vi.stubGlobal("crypto", {});
     expect(generateRandomString(10)).toHaveLength(10);
   });
-  it("should generate a string of the specified length", () => {
-    const length = 10;
-    const result = generateRandomString(length);
-    expect(result).toHaveLength(length);
+
+  it.each([1, 10, 15])("returns exactly %i characters", (length) => {
+    expect(generateRandomString(length)).toHaveLength(length);
   });
+
+  it.each([-1, -2, 2.5, NaN, -Infinity])(
+    "rejects invalid length %s",
+    (length) => {
+      expect(() => generateRandomString(length)).toThrow(RangeError);
+    },
+  );
 
   it("should generate a string containing only valid characters", () => {
     const length = 20;
