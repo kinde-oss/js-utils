@@ -1,17 +1,44 @@
 /**
- * Creates a random string of provided length.
- * @param {number} length
- * @returns {string} required secret
+ * Creates a random string, with a non-cryptographic fallback for compatibility.
+ * Do not use this helper for security-sensitive values.
+ * @throws {RangeError} If length is negative or not an integer.
  */
 export const generateRandomString = (length: number = 28): string => {
-  if (crypto) {
-    const arr = new Uint8Array(length / 2);
-    crypto.getRandomValues(arr);
-    return Array.from(arr, dec2hex).join("");
-  } else {
-    return generateRandomStringNonCrypto(length);
+  validateLength(length);
+  const crypto = globalThis.crypto;
+  if (typeof crypto?.getRandomValues === "function") {
+    return randomHex(crypto, length);
   }
+  return generateRandomStringNonCrypto(length);
 };
+
+/**
+ * Returns a cryptographically random lowercase hex string of the requested length.
+ * @throws {RangeError} If length is negative or not an integer.
+ * @throws {Error} If crypto.getRandomValues is unavailable.
+ */
+export const generateSecureRandomString = (length: number): string => {
+  validateLength(length);
+  const crypto = globalThis.crypto;
+  if (typeof crypto?.getRandomValues !== "function") {
+    throw new Error("Secure randomness requires crypto.getRandomValues.");
+  }
+  return randomHex(crypto, length);
+};
+
+function validateLength(length: number): void {
+  if (!Number.isInteger(length) || length < 0) {
+    throw new RangeError(
+      "Random string length must be a non-negative integer.",
+    );
+  }
+}
+
+function randomHex(crypto: Crypto, length: number): string {
+  const arr = new Uint8Array(Math.ceil(length / 2));
+  crypto.getRandomValues(arr);
+  return Array.from(arr, dec2hex).join("").slice(0, length);
+}
 
 function dec2hex(dec: number) {
   return dec.toString(16).padStart(2, "0");
