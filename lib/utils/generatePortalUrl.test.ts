@@ -166,6 +166,37 @@ describe("generatePortalUrl", () => {
     expect(result.url.toString()).toBe("http://someresponse/");
   });
 
+  it.each([
+    [PortalPage.billing, "billing"],
+    [PortalPage.organizationBilling, "organization_billing"],
+  ])("requests the %s portal page", async (subNav, expectedSubNav) => {
+    const storage = new MemoryStorage();
+    setActiveStorage(storage);
+    await storage.setSessionItem(StorageKeys.accessToken, "storedAccessToken");
+
+    fetchMock.mockOnce(
+      JSON.stringify({
+        url: "http://responseurl",
+      }),
+    );
+    const fetchSpy = vi.spyOn(global, "fetch");
+
+    await generatePortalUrl({
+      domain: "https://mykindedomain.com",
+      returnUrl: "http://somereturnurl.com",
+      subNav,
+    });
+
+    expect(fetchSpy).toBeCalledWith(
+      `https://mykindedomain.com/account_api/v1/portal_link?subnav=${expectedSubNav}&return_url=http%3A%2F%2Fsomereturnurl.com`,
+      {
+        headers: {
+          Authorization: "Bearer storedAccessToken",
+        },
+      },
+    );
+  });
+
   it("properly encodes URL-unsafe characters in parameters", async () => {
     const storage = new MemoryStorage();
     setActiveStorage(storage);

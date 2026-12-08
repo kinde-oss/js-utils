@@ -46,9 +46,17 @@ export enum PortalPage {
   organizationDetails = "organization_details",
   organizationMembers = "organization_members",
   organizationPlanDetails = "organization_plan_details",
+  /**
+   * @deprecated Use `PortalPage.organizationBilling` instead. Will be removed in a future version.
+   */
   organizationPaymentDetails = "organization_payment_details",
+  organizationBilling = "organization_billing",
   organizationPlanSelection = "organization_plan_selection",
+  /**
+   * @deprecated Use `PortalPage.billing` instead. Will be removed in a future version.
+   */
   paymentDetails = "payment_details",
+  billing = "billing",
   planSelection = "plan_selection",
   planDetails = "plan_details",
   profile = "profile",
