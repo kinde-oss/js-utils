@@ -1,7 +1,41 @@
 import { StorageKeys } from "../sessionManager";
-import { GeneratePortalUrlParams, PortalPage, ProfilePage } from "../types";
+import {
+  GeneratePortalUrlParams,
+  PortalPage,
+  PortalTabs,
+  ProfilePage,
+} from "../types";
 import { sanitizeUrl } from "./sanitizeUrl";
 import { getActiveStorage, getClaim } from "./token";
+
+const billingSubNavs = new Set<PortalPage>([
+  PortalPage.billing,
+  PortalPage.organizationBilling,
+]);
+
+const portalTabValues = new Set<string>(Object.values(PortalTabs));
+
+const isPortalTab = (value: unknown): value is PortalTabs =>
+  typeof value === "string" && portalTabValues.has(value);
+
+/**
+ * Billing tab to send with a portal link.
+ *
+ * Only the billing pages accept a tab. A tab on any other page, a missing
+ * tab, or an unknown value is dropped so the requested sub-nav is still
+ * opened. The billing page then opens on payment methods. `invoices` is a
+ * known value and is forwarded; until that tab exists, the page also opens
+ * on payment methods.
+ */
+const resolvePortalTab = (
+  subNav: PortalPage,
+  tab: unknown,
+): PortalTabs | undefined => {
+  if (!billingSubNavs.has(subNav) || !isPortalTab(tab)) {
+    return undefined;
+  }
+  return tab;
+};
 
 /**
  * @deprecated This function is deprecated and will be removed in a future version.
@@ -42,13 +76,17 @@ export function isAllowedReturnUrl(
  * @param {Object} options - Configuration options
  * @param {string} options.domain - The domain of the Kinde instance
  * @param {string} options.returnUrl - URL to redirect to after completing the profile flow
- * @param {PortalPage} options.subNav - Sub-navigation section to display
+ * @param {PortalPage} [options.subNav] - Sub-navigation section to display
+ * @param {PortalTabs | null} [options.tab] - Billing tab to open. Sent only
+ * for `billing` and `organization_billing`, and only for `invoices`,
+ * `payment_methods`, or `billing_information`. Unknown values are ignored.
  * @returns {Promise<{url: URL}>} Object containing the URL to redirect to
  */
 export const generatePortalUrl = async ({
   domain,
   returnUrl,
   subNav,
+  tab,
 }: GeneratePortalUrlParams): Promise<{
   url: URL;
 }> => {
@@ -79,10 +117,16 @@ export const generatePortalUrl = async ({
     throw new Error("generatePortalUrl: returnUrl must be an absolute URL");
   }
 
-  const params = new URLSearchParams({
-    subnav: subNav || PortalPage.profile,
-    return_url: returnUrl,
-  });
+  const subnav = subNav || PortalPage.profile;
+  const params = new URLSearchParams();
+  params.set("subnav", subnav);
+
+  const portalTab = resolvePortalTab(subnav, tab);
+  if (portalTab) {
+    params.set("tab", portalTab);
+  }
+
+  params.set("return_url", returnUrl);
 
   const fetchResponse = await fetch(
     `${sanitizeUrl(domain)}/account_api/v1/portal_link?${params.toString()}`,

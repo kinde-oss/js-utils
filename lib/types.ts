@@ -42,6 +42,12 @@ export type LoginMethodParams<T = Record<string, string>> = Partial<
   >
 >;
 
+export enum PortalTabs {
+  invoices = "invoices",
+  paymentMethods = "payment_methods",
+  billingInformation = "billing_information",
+}
+
 export enum PortalPage {
   organizationDetails = "organization_details",
   organizationMembers = "organization_members",
@@ -79,6 +85,17 @@ export type GeneratePortalUrlParams = {
   domain?: string;
   returnUrl: string;
   subNav?: PortalPage;
+  /**
+   * Tab of the billing page to open.
+   *
+   * Applies only when `subNav` is `billing` or `organization_billing`, and is
+   * ignored for every other page. Known values are `invoices`,
+   * `payment_methods`, and `billing_information`. When this is omitted or set
+   * to an unknown value, it is left off the request and the billing page opens
+   * on payment methods. `invoices` is forwarded; until the Invoices tab is
+   * available, that value also opens on payment methods.
+   */
+  tab?: PortalTabs | null;
 };
 
 export type KindeProperties = Partial<{

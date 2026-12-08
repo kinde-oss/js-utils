@@ -39,6 +39,7 @@ describe("index exports", () => {
       "StorageKeys",
       "RefreshType",
       "PortalPage",
+      "PortalTabs",
       "SessionBase",
       "ProfilePage",
       "TimeoutActivityType",

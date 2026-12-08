@@ -3,7 +3,7 @@ import createFetchMock from "vitest-fetch-mock";
 import { generatePortalUrl, generateProfileUrl } from "./generatePortalUrl";
 import { MemoryStorage, StorageKeys } from "../sessionManager";
 import { clearActiveStorage, setActiveStorage } from "./token";
-import { PortalPage } from "../types";
+import { PortalPage, PortalTabs } from "../types";
 import { createMockAccessToken } from "./token/testUtils";
 
 const fetchMock = createFetchMock(vi);
@@ -189,6 +189,125 @@ describe("generatePortalUrl", () => {
 
     expect(fetchSpy).toBeCalledWith(
       `https://mykindedomain.com/account_api/v1/portal_link?subnav=${expectedSubNav}&return_url=http%3A%2F%2Fsomereturnurl.com`,
+      {
+        headers: {
+          Authorization: "Bearer storedAccessToken",
+        },
+      },
+    );
+  });
+
+  it.each([
+    [PortalPage.billing, PortalTabs.invoices, "invoices"],
+    [PortalPage.billing, PortalTabs.paymentMethods, "payment_methods"],
+    [PortalPage.billing, PortalTabs.billingInformation, "billing_information"],
+    [PortalPage.organizationBilling, PortalTabs.invoices, "invoices"],
+    [
+      PortalPage.organizationBilling,
+      PortalTabs.paymentMethods,
+      "payment_methods",
+    ],
+    [
+      PortalPage.organizationBilling,
+      PortalTabs.billingInformation,
+      "billing_information",
+    ],
+  ])(
+    "requests the %s portal page on the %s tab",
+    async (subNav, tab, expectedTab) => {
+      const storage = new MemoryStorage();
+      setActiveStorage(storage);
+      await storage.setSessionItem(
+        StorageKeys.accessToken,
+        "storedAccessToken",
+      );
+
+      fetchMock.mockOnce(
+        JSON.stringify({
+          url: "http://responseurl",
+        }),
+      );
+      const fetchSpy = vi.spyOn(global, "fetch");
+
+      await generatePortalUrl({
+        domain: "https://mykindedomain.com",
+        returnUrl: "http://somereturnurl.com",
+        subNav,
+        tab,
+      });
+
+      expect(fetchSpy).toBeCalledWith(
+        `https://mykindedomain.com/account_api/v1/portal_link?subnav=${subNav}&tab=${expectedTab}&return_url=http%3A%2F%2Fsomereturnurl.com`,
+        {
+          headers: {
+            Authorization: "Bearer storedAccessToken",
+          },
+        },
+      );
+    },
+  );
+
+  it.each([
+    ["unknown tab", "not-a-tab"],
+    ["camelCase tab name", "paymentMethods"],
+    ["empty tab", ""],
+    ["null tab", null],
+  ])(
+    "ignores %s and still requests the billing subnav",
+    async (_label, tab) => {
+      const storage = new MemoryStorage();
+      setActiveStorage(storage);
+      await storage.setSessionItem(
+        StorageKeys.accessToken,
+        "storedAccessToken",
+      );
+
+      fetchMock.mockOnce(
+        JSON.stringify({
+          url: "http://responseurl",
+        }),
+      );
+      const fetchSpy = vi.spyOn(global, "fetch");
+
+      await generatePortalUrl({
+        domain: "https://mykindedomain.com",
+        returnUrl: "http://somereturnurl.com",
+        subNav: PortalPage.organizationBilling,
+        tab: tab as PortalTabs,
+      });
+
+      expect(fetchSpy).toBeCalledWith(
+        `https://mykindedomain.com/account_api/v1/portal_link?subnav=organization_billing&return_url=http%3A%2F%2Fsomereturnurl.com`,
+        {
+          headers: {
+            Authorization: "Bearer storedAccessToken",
+          },
+        },
+      );
+    },
+  );
+
+  it("ignores a tab when the subnav is not a billing page", async () => {
+    const storage = new MemoryStorage();
+    setActiveStorage(storage);
+    await storage.setSessionItem(StorageKeys.accessToken, "storedAccessToken");
+
+    fetchMock.mockOnce(
+      JSON.stringify({
+        url: "http://responseurl",
+      }),
+    );
+    const fetchSpy = vi.spyOn(global, "fetch");
+
+    await generatePortalUrl({
+      domain: "https://mykindedomain.com",
+      returnUrl: "http://somereturnurl.com",
+      subNav: PortalPage.profile,
+      tab: PortalTabs.billingInformation,
+    });
+
+    expect(fetchSpy).toBeCalledWith(
+      `https://mykindedomain.com/account_api/v1/portal_link?subnav=profile&return_url=http%3A%2F%2Fsomereturnurl.com`,
       {
         headers: {
           Authorization: "Bearer storedAccessToken",
