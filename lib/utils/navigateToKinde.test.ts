@@ -102,6 +102,39 @@ describe("navigateToKinde", () => {
       );
     });
 
+    it("completes sign-in when crypto.randomUUID is unavailable", async () => {
+      const originalCrypto = globalThis.crypto;
+      vi.stubGlobal("crypto", {
+        getRandomValues: (array: Uint8Array) =>
+          originalCrypto.getRandomValues(array),
+      });
+
+      try {
+        const handleResult = vi.fn().mockResolvedValue(undefined);
+        const createPopupPromise = createPopup({
+          url: "https://auth.example.com",
+          handleResult,
+        });
+
+        messageHandler?.({
+          origin: window.location.origin,
+          data: {
+            type: "KINDE_AUTH_RESULT",
+            result: {
+              code: "auth_code_123",
+              state: "state_123",
+            },
+          },
+        } as MessageEvent);
+
+        await createPopupPromise;
+        expect(handleResult).toHaveBeenCalledTimes(1);
+        expect(handleResult.mock.calls[0][0].get("code")).toBe("auth_code_123");
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
     it("should handle authentication result message", async () => {
       const url = "https://auth.example.com";
       const handleResult = vi.fn().mockResolvedValue(undefined);

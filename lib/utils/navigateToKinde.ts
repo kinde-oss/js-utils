@@ -1,3 +1,5 @@
+import { generateRandomString } from "./generateRandomString";
+
 /**
  * Configuration options for popup window dimensions and position.
  */
@@ -140,7 +142,9 @@ export const createPopup = async ({
   let removeMessageListener = () => {};
   let finishCancellation = () => {};
   let closeWatchTimer: ReturnType<typeof setTimeout> | undefined;
-  const closeCheckToken = crypto.randomUUID();
+  // Correlation id for the same-window close check. randomUUID is absent
+  // outside a secure context, so use the helper that falls back without it.
+  const closeCheckToken = generateRandomString();
 
   const stopWatchingPopup = () => {
     if (closeWatchTimer !== undefined) {
