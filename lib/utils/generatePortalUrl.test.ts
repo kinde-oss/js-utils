@@ -3,7 +3,7 @@ import createFetchMock from "vitest-fetch-mock";
 import { generatePortalUrl, generateProfileUrl } from "./generatePortalUrl";
 import { MemoryStorage, StorageKeys } from "../sessionManager";
 import { clearActiveStorage, setActiveStorage } from "./token";
-import { PortalPage } from "../types";
+import { PortalPage, PortalTabs } from "../types";
 import { createMockAccessToken } from "./token/testUtils";
 
 const fetchMock = createFetchMock(vi);
@@ -164,6 +164,219 @@ describe("generatePortalUrl", () => {
       },
     );
     expect(result.url.toString()).toBe("http://someresponse/");
+  });
+
+  it.each([
+    [PortalPage.billing, "billing"],
+    [PortalPage.organizationBilling, "organization_billing"],
+  ])("requests the %s portal page", async (subNav, expectedSubNav) => {
+    const storage = new MemoryStorage();
+    setActiveStorage(storage);
+    await storage.setSessionItem(StorageKeys.accessToken, "storedAccessToken");
+
+    fetchMock.mockOnce(
+      JSON.stringify({
+        url: "http://responseurl",
+      }),
+    );
+    const fetchSpy = vi.spyOn(global, "fetch");
+
+    await generatePortalUrl({
+      domain: "https://mykindedomain.com",
+      returnUrl: "http://somereturnurl.com",
+      subNav,
+    });
+
+    expect(fetchSpy).toBeCalledWith(
+      `https://mykindedomain.com/account_api/v1/portal_link?subnav=${expectedSubNav}&return_url=http%3A%2F%2Fsomereturnurl.com`,
+      {
+        headers: {
+          Authorization: "Bearer storedAccessToken",
+        },
+      },
+    );
+  });
+
+  it.each([
+    [PortalPage.billing, PortalTabs.invoices, "invoices"],
+    [PortalPage.billing, PortalTabs.paymentMethods, "payment_methods"],
+    [PortalPage.billing, PortalTabs.billingInformation, "billing_information"],
+    [PortalPage.organizationBilling, PortalTabs.invoices, "invoices"],
+    [
+      PortalPage.organizationBilling,
+      PortalTabs.paymentMethods,
+      "payment_methods",
+    ],
+    [
+      PortalPage.organizationBilling,
+      PortalTabs.billingInformation,
+      "billing_information",
+    ],
+  ])(
+    "requests the %s portal page on the %s tab",
+    async (subNav, tab, expectedTab) => {
+      const storage = new MemoryStorage();
+      setActiveStorage(storage);
+      await storage.setSessionItem(
+        StorageKeys.accessToken,
+        "storedAccessToken",
+      );
+
+      fetchMock.mockOnce(
+        JSON.stringify({
+          url: "http://responseurl",
+        }),
+      );
+      const fetchSpy = vi.spyOn(global, "fetch");
+
+      await generatePortalUrl({
+        domain: "https://mykindedomain.com",
+        returnUrl: "http://somereturnurl.com",
+        subNav,
+        tab,
+      });
+
+      expect(fetchSpy).toBeCalledWith(
+        `https://mykindedomain.com/account_api/v1/portal_link?subnav=${subNav}&tab=${expectedTab}&return_url=http%3A%2F%2Fsomereturnurl.com`,
+        {
+          headers: {
+            Authorization: "Bearer storedAccessToken",
+          },
+        },
+      );
+    },
+  );
+
+  it.each([
+    [PortalPage.billing, "unknown tab", "not-a-tab"],
+    [PortalPage.billing, "camelCase tab name", "paymentMethods"],
+    [PortalPage.billing, "empty tab", ""],
+    [PortalPage.billing, "null tab", null],
+    [PortalPage.billing, "number tab", 123],
+    [PortalPage.organizationBilling, "unknown tab", "not-a-tab"],
+    [PortalPage.organizationBilling, "camelCase tab name", "paymentMethods"],
+    [PortalPage.organizationBilling, "empty tab", ""],
+    [PortalPage.organizationBilling, "null tab", null],
+    [PortalPage.organizationBilling, "number tab", 123],
+  ])("requests the %s subnav and ignores %s", async (subNav, _label, tab) => {
+    const storage = new MemoryStorage();
+    setActiveStorage(storage);
+    await storage.setSessionItem(StorageKeys.accessToken, "storedAccessToken");
+
+    fetchMock.mockOnce(
+      JSON.stringify({
+        url: "http://responseurl",
+      }),
+    );
+    const fetchSpy = vi.spyOn(global, "fetch");
+
+    await generatePortalUrl({
+      domain: "https://mykindedomain.com",
+      returnUrl: "http://somereturnurl.com",
+      subNav,
+      tab: tab as unknown as PortalTabs,
+    });
+
+    expect(fetchSpy).toBeCalledWith(
+      `https://mykindedomain.com/account_api/v1/portal_link?subnav=${subNav}&return_url=http%3A%2F%2Fsomereturnurl.com`,
+      {
+        headers: {
+          Authorization: "Bearer storedAccessToken",
+        },
+      },
+    );
+  });
+
+  it("ignores a tab when the subnav is not a billing page", async () => {
+    const storage = new MemoryStorage();
+    setActiveStorage(storage);
+    await storage.setSessionItem(StorageKeys.accessToken, "storedAccessToken");
+
+    fetchMock.mockOnce(
+      JSON.stringify({
+        url: "http://responseurl",
+      }),
+    );
+    const fetchSpy = vi.spyOn(global, "fetch");
+
+    await generatePortalUrl({
+      domain: "https://mykindedomain.com",
+      returnUrl: "http://somereturnurl.com",
+      subNav: PortalPage.profile,
+      tab: PortalTabs.billingInformation,
+    });
+
+    expect(fetchSpy).toBeCalledWith(
+      `https://mykindedomain.com/account_api/v1/portal_link?subnav=profile&return_url=http%3A%2F%2Fsomereturnurl.com`,
+      {
+        headers: {
+          Authorization: "Bearer storedAccessToken",
+        },
+      },
+    );
+  });
+
+  it.each([PortalPage.paymentDetails, PortalPage.organizationPaymentDetails])(
+    "leaves the tab off the deprecated %s page",
+    async (subNav) => {
+      const storage = new MemoryStorage();
+      setActiveStorage(storage);
+      await storage.setSessionItem(
+        StorageKeys.accessToken,
+        "storedAccessToken",
+      );
+
+      fetchMock.mockOnce(
+        JSON.stringify({
+          url: "http://responseurl",
+        }),
+      );
+      const fetchSpy = vi.spyOn(global, "fetch");
+
+      await generatePortalUrl({
+        domain: "https://mykindedomain.com",
+        returnUrl: "http://somereturnurl.com",
+        subNav,
+        tab: PortalTabs.invoices,
+      });
+
+      expect(fetchSpy).toBeCalledWith(
+        `https://mykindedomain.com/account_api/v1/portal_link?subnav=${subNav}&return_url=http%3A%2F%2Fsomereturnurl.com`,
+        {
+          headers: {
+            Authorization: "Bearer storedAccessToken",
+          },
+        },
+      );
+    },
+  );
+
+  it("ignores a tab when subnav is omitted", async () => {
+    const storage = new MemoryStorage();
+    setActiveStorage(storage);
+    await storage.setSessionItem(StorageKeys.accessToken, "storedAccessToken");
+
+    fetchMock.mockOnce(
+      JSON.stringify({
+        url: "http://responseurl",
+      }),
+    );
+    const fetchSpy = vi.spyOn(global, "fetch");
+
+    await generatePortalUrl({
+      domain: "https://mykindedomain.com",
+      returnUrl: "http://somereturnurl.com",
+      tab: PortalTabs.invoices,
+    });
+
+    expect(fetchSpy).toBeCalledWith(
+      `https://mykindedomain.com/account_api/v1/portal_link?subnav=profile&return_url=http%3A%2F%2Fsomereturnurl.com`,
+      {
+        headers: {
+          Authorization: "Bearer storedAccessToken",
+        },
+      },
+    );
   });
 
   it("properly encodes URL-unsafe characters in parameters", async () => {
