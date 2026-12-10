@@ -18,15 +18,7 @@ const portalTabValues = new Set<string>(Object.values(PortalTabs));
 const isPortalTab = (value: unknown): value is PortalTabs =>
   typeof value === "string" && portalTabValues.has(value);
 
-/**
- * Billing tab to send with a portal link.
- *
- * Only the billing pages accept a tab. A tab on any other page, a missing
- * tab, or an unknown value is dropped so the requested sub-nav is still
- * opened. The billing page then opens on payment methods. `invoices` is a
- * known value and is forwarded; until that tab exists, the page also opens
- * on payment methods.
- */
+/** See GeneratePortalUrlParams.tab. */
 const resolvePortalTab = (
   subNav: PortalPage,
   tab: unknown,
@@ -77,9 +69,7 @@ export function isAllowedReturnUrl(
  * @param {string} options.domain - The domain of the Kinde instance
  * @param {string} options.returnUrl - URL to redirect to after completing the profile flow
  * @param {PortalPage} [options.subNav] - Sub-navigation section to display
- * @param {PortalTabs | null} [options.tab] - Billing tab to open. Sent only
- * for `billing` and `organization_billing`, and only for `invoices`,
- * `payment_methods`, or `billing_information`. Unknown values are ignored.
+ * @param {PortalTabs | null} [options.tab] - Billing tab to open. See `GeneratePortalUrlParams.tab`.
  * @returns {Promise<{url: URL}>} Object containing the URL to redirect to
  */
 export const generatePortalUrl = async ({

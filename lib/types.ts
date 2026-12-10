@@ -88,12 +88,12 @@ export type GeneratePortalUrlParams = {
   /**
    * Tab of the billing page to open.
    *
-   * Applies only when `subNav` is `billing` or `organization_billing`, and is
-   * ignored for every other page. Known values are `invoices`,
-   * `payment_methods`, and `billing_information`. When this is omitted or set
-   * to an unknown value, it is left off the request and the billing page opens
-   * on payment methods. `invoices` is forwarded; until the Invoices tab is
-   * available, that value also opens on payment methods.
+   * Sent only when `subNav` is `billing` or `organization_billing`, and only when
+   * the value is one of `PortalTabs`. Otherwise it is left out of the request.
+   * The deprecated `paymentDetails` / `organizationPaymentDetails` pages never
+   * send a tab; use `billing` / `organizationBilling` instead.
+   * The Kinde portal decides which tab opens, including when no tab is sent or a
+   * tab isn't available yet. See the account_api `portal_link` docs.
    */
   tab?: PortalTabs | null;
 };
