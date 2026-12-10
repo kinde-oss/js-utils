@@ -54,12 +54,14 @@ export enum PortalPage {
   organizationPlanDetails = "organization_plan_details",
   /**
    * @deprecated Use `PortalPage.organizationBilling` instead. Will be removed in a future version.
+   * This page never receives a portal tab. Use `organizationBilling` to open a tab.
    */
   organizationPaymentDetails = "organization_payment_details",
   organizationBilling = "organization_billing",
   organizationPlanSelection = "organization_plan_selection",
   /**
    * @deprecated Use `PortalPage.billing` instead. Will be removed in a future version.
+   * This page never receives a portal tab. Use `billing` to open a tab.
    */
   paymentDetails = "payment_details",
   billing = "billing",

@@ -316,6 +316,41 @@ describe("generatePortalUrl", () => {
     );
   });
 
+  it.each([PortalPage.paymentDetails, PortalPage.organizationPaymentDetails])(
+    "leaves the tab off the deprecated %s page",
+    async (subNav) => {
+      const storage = new MemoryStorage();
+      setActiveStorage(storage);
+      await storage.setSessionItem(
+        StorageKeys.accessToken,
+        "storedAccessToken",
+      );
+
+      fetchMock.mockOnce(
+        JSON.stringify({
+          url: "http://responseurl",
+        }),
+      );
+      const fetchSpy = vi.spyOn(global, "fetch");
+
+      await generatePortalUrl({
+        domain: "https://mykindedomain.com",
+        returnUrl: "http://somereturnurl.com",
+        subNav,
+        tab: PortalTabs.invoices,
+      });
+
+      expect(fetchSpy).toBeCalledWith(
+        `https://mykindedomain.com/account_api/v1/portal_link?subnav=${subNav}&return_url=http%3A%2F%2Fsomereturnurl.com`,
+        {
+          headers: {
+            Authorization: "Bearer storedAccessToken",
+          },
+        },
+      );
+    },
+  );
+
   it("ignores a tab when subnav is omitted", async () => {
     const storage = new MemoryStorage();
     setActiveStorage(storage);
