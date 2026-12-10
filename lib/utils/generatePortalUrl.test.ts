@@ -248,44 +248,44 @@ describe("generatePortalUrl", () => {
   );
 
   it.each([
-    ["unknown tab", "not-a-tab"],
-    ["camelCase tab name", "paymentMethods"],
-    ["empty tab", ""],
-    ["null tab", null],
-  ])(
-    "ignores %s and still requests the billing subnav",
-    async (_label, tab) => {
-      const storage = new MemoryStorage();
-      setActiveStorage(storage);
-      await storage.setSessionItem(
-        StorageKeys.accessToken,
-        "storedAccessToken",
-      );
+    [PortalPage.billing, "unknown tab", "not-a-tab"],
+    [PortalPage.billing, "camelCase tab name", "paymentMethods"],
+    [PortalPage.billing, "empty tab", ""],
+    [PortalPage.billing, "null tab", null],
+    [PortalPage.billing, "number tab", 123],
+    [PortalPage.organizationBilling, "unknown tab", "not-a-tab"],
+    [PortalPage.organizationBilling, "camelCase tab name", "paymentMethods"],
+    [PortalPage.organizationBilling, "empty tab", ""],
+    [PortalPage.organizationBilling, "null tab", null],
+    [PortalPage.organizationBilling, "number tab", 123],
+  ])("requests the %s subnav and ignores %s", async (subNav, _label, tab) => {
+    const storage = new MemoryStorage();
+    setActiveStorage(storage);
+    await storage.setSessionItem(StorageKeys.accessToken, "storedAccessToken");
 
-      fetchMock.mockOnce(
-        JSON.stringify({
-          url: "http://responseurl",
-        }),
-      );
-      const fetchSpy = vi.spyOn(global, "fetch");
+    fetchMock.mockOnce(
+      JSON.stringify({
+        url: "http://responseurl",
+      }),
+    );
+    const fetchSpy = vi.spyOn(global, "fetch");
 
-      await generatePortalUrl({
-        domain: "https://mykindedomain.com",
-        returnUrl: "http://somereturnurl.com",
-        subNav: PortalPage.organizationBilling,
-        tab: tab as PortalTabs,
-      });
+    await generatePortalUrl({
+      domain: "https://mykindedomain.com",
+      returnUrl: "http://somereturnurl.com",
+      subNav,
+      tab: tab as unknown as PortalTabs,
+    });
 
-      expect(fetchSpy).toBeCalledWith(
-        `https://mykindedomain.com/account_api/v1/portal_link?subnav=organization_billing&return_url=http%3A%2F%2Fsomereturnurl.com`,
-        {
-          headers: {
-            Authorization: "Bearer storedAccessToken",
-          },
+    expect(fetchSpy).toBeCalledWith(
+      `https://mykindedomain.com/account_api/v1/portal_link?subnav=${subNav}&return_url=http%3A%2F%2Fsomereturnurl.com`,
+      {
+        headers: {
+          Authorization: "Bearer storedAccessToken",
         },
-      );
-    },
-  );
+      },
+    );
+  });
 
   it("ignores a tab when the subnav is not a billing page", async () => {
     const storage = new MemoryStorage();
