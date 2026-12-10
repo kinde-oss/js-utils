@@ -373,9 +373,12 @@ describe("navigateToKinde", () => {
       expect(handleResult).not.toHaveBeenCalled();
 
       for (const data of queued) {
-        for (const listener of [...messageHandlers]) {
-          listener({ origin: window.location.origin, data } as MessageEvent);
-        }
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            origin: window.location.origin,
+            data,
+          }),
+        );
       }
 
       await pending;
