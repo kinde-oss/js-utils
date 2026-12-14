@@ -42,13 +42,29 @@ export type LoginMethodParams<T = Record<string, string>> = Partial<
   >
 >;
 
+export enum PortalTabs {
+  invoices = "invoices",
+  paymentMethods = "payment_methods",
+  billingInformation = "billing_information",
+}
+
 export enum PortalPage {
   organizationDetails = "organization_details",
   organizationMembers = "organization_members",
   organizationPlanDetails = "organization_plan_details",
+  /**
+   * @deprecated Use `PortalPage.organizationBilling` instead. Will be removed in a future version.
+   * This page never receives a portal tab. Use `organizationBilling` to open a tab.
+   */
   organizationPaymentDetails = "organization_payment_details",
+  organizationBilling = "organization_billing",
   organizationPlanSelection = "organization_plan_selection",
+  /**
+   * @deprecated Use `PortalPage.billing` instead. Will be removed in a future version.
+   * This page never receives a portal tab. Use `billing` to open a tab.
+   */
   paymentDetails = "payment_details",
+  billing = "billing",
   planSelection = "plan_selection",
   planDetails = "plan_details",
   profile = "profile",
@@ -71,6 +87,17 @@ export type GeneratePortalUrlParams = {
   domain?: string;
   returnUrl: string;
   subNav?: PortalPage;
+  /**
+   * Tab of the billing page to open.
+   *
+   * Sent only when `subNav` is `billing` or `organization_billing`, and only when
+   * the value is one of `PortalTabs`. Otherwise it is left out of the request.
+   * The deprecated `paymentDetails` / `organizationPaymentDetails` pages never
+   * send a tab; use `billing` / `organizationBilling` instead.
+   * The Kinde portal decides which tab opens, including when no tab is sent or a
+   * tab isn't available yet. See the account_api `portal_link` docs.
+   */
+  tab?: PortalTabs | null;
 };
 
 export type KindeProperties = Partial<{
