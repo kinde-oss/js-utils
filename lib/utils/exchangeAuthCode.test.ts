@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { exchangeAuthCode } from ".";
+import { exchangeAuthCode, generateAuthUrl } from ".";
+import { IssuerRouteTypes } from "../types";
 import { LoginRequiredError, readCallbackAuthenticationError } from "./stepUp";
 import { refreshToken } from "./token";
 import { MemoryStorage, StorageKeys } from "../sessionManager";
@@ -576,6 +577,73 @@ describe("exchangeAuthCode", () => {
     expect(actualBody.get("grant_type")).toBe("authorization_code");
     expect(actualBody.get("redirect_uri")).toBe("test.com");
     expect(actualBody.get("client_secret")).toBe("secret");
+  });
+
+  describe("redirect_uri matches the authorization request", () => {
+    const authorizeThenExchange = async (
+      redirectURL: string,
+      config?: { disableUrlSanitization: boolean },
+    ) => {
+      const store = new MemoryStorage();
+      setActiveStorage(store);
+
+      const { url } = await generateAuthUrl(
+        "https://auth.example.com",
+        IssuerRouteTypes.login,
+        { clientId: "client123", redirectURL },
+        config,
+      );
+
+      const urlParams = new URLSearchParams();
+      urlParams.append("state", url.searchParams.get("state")!);
+      urlParams.append("code", "code");
+      vi.mocked(global.fetch).mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({}),
+      } as Response);
+
+      await exchangeAuthCode({
+        urlParams,
+        domain: "https://auth.example.com",
+        clientId: "client123",
+        redirectURL,
+        ...config,
+      });
+
+      const body = vi.mocked(global.fetch).mock.calls[0][1]
+        ?.body as URLSearchParams;
+      return {
+        authorizeRedirectUri: url.searchParams.get("redirect_uri"),
+        tokenRedirectUri: body.get("redirect_uri"),
+      };
+    };
+
+    it.each([
+      ["https://app.example.com/", "https://app.example.com"],
+      [
+        "https://app.example.com//callback//",
+        "https://app.example.com/callback",
+      ],
+    ])(
+      "sanitizes %s as the authorization request does",
+      async (redirectURL, expected) => {
+        const { authorizeRedirectUri, tokenRedirectUri } =
+          await authorizeThenExchange(redirectURL);
+
+        expect(authorizeRedirectUri).toBe(expected);
+        expect(tokenRedirectUri).toBe(expected);
+      },
+    );
+
+    it("sends the URL unchanged when disableUrlSanitization is set", async () => {
+      const { authorizeRedirectUri, tokenRedirectUri } =
+        await authorizeThenExchange("https://app.example.com/", {
+          disableUrlSanitization: true,
+        });
+
+      expect(authorizeRedirectUri).toBe("https://app.example.com/");
+      expect(tokenRedirectUri).toBe("https://app.example.com/");
+    });
   });
 
   it("should handle auto refresh correctly", async () => {
