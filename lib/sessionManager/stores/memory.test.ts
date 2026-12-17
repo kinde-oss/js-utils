@@ -20,6 +20,12 @@ describe("MemoryStorage standard keys", () => {
     );
   });
 
+  it("should keep line breaks in a stored string", async () => {
+    const value = "first line\nsecond line\r\nthird line";
+    await sessionManager.setSessionItem(StorageKeys.state, value);
+    expect(await sessionManager.getSessionItem(StorageKeys.state)).toBe(value);
+  });
+
   it("should remove an item from session storage", async () => {
     await sessionManager.setSessionItem(StorageKeys.accessToken, "testValue");
     expect(await sessionManager.getSessionItem(StorageKeys.accessToken)).toBe(
