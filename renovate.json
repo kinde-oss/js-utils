@@ -1,10 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>kinde-oss/renovate-config"],
   "constraints": {
     "node": ">=22.13.0"
-  },
-  "extends": ["config:recommended", ":rebaseStalePrs"],
-  "minimumReleaseAge": "7 days",
-  "internalChecksFilter": "strict",
-  "dependencyDashboard": true
+  }
 }
