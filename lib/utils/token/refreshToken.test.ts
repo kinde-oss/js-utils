@@ -925,6 +925,59 @@ describe("refreshToken", () => {
     expect(body).toContain("client_secret=mock-client-secret");
   });
 
+  it.each([
+    ["sends the client secret", "timer-secret"],
+    ["sends no client secret", undefined],
+  ])(
+    "the scheduled refresh %s like the original call",
+    async (_label, clientSecret) => {
+      vi.spyOn(isClient, "isClient").mockReturnValue(true);
+      vi.mocked(refreshTimer.setRefreshTimer).mockImplementation(() => {});
+      const insecureStorage = new MemoryStorage();
+      tokenUtils.setInsecureStorage(insecureStorage);
+      await insecureStorage.setSessionItem(
+        StorageKeys.refreshToken,
+        mockRefreshTokenValue,
+      );
+      vi.mocked(global.fetch).mockImplementation(
+        async () =>
+          ({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                access_token: "new-access-token",
+                id_token: "new-id-token",
+                refresh_token: "new-refresh-token",
+                expires_in: 1000,
+              }),
+          }) as Response,
+      );
+
+      await tokenUtils.refreshToken({
+        domain: mockKindeDomain,
+        clientId: mockClientId,
+        clientSecret,
+      });
+
+      const scheduled = vi.mocked(refreshTimer.setRefreshTimer).mock.calls[0];
+      expect(scheduled[0]).toBe(1000);
+      scheduled[1]();
+      await vi.waitFor(() => {
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+      });
+
+      const timerBody = new URLSearchParams(
+        vi.mocked(global.fetch).mock.calls[1][1]?.body as string,
+      );
+      expect(timerBody.get("client_secret")).toBe(clientSecret ?? null);
+      expect(timerBody.get("client_id")).toBe(mockClientId);
+      // Let the scheduled refresh finish before the store is reset.
+      await vi.waitFor(() => {
+        expect(refreshTimer.setRefreshTimer).toHaveBeenCalledTimes(2);
+      });
+    },
+  );
+
   it("releases the session lock when a token refresh passes its deadline", async () => {
     vi.useFakeTimers();
     vi.spyOn(memoryStorage, "getSessionItem").mockImplementation(async (key) =>

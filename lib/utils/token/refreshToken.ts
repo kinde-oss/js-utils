@@ -192,7 +192,13 @@ export const refreshToken = async ({
                 secsToExpiry = Math.max(exp - nowSec, 1);
               }
               setRefreshTimer(data?.expires_in || secsToExpiry, async () => {
-                refreshToken({ domain, clientId, refreshType, onRefresh });
+                refreshToken({
+                  domain,
+                  clientId,
+                  clientSecret,
+                  refreshType,
+                  onRefresh,
+                });
               });
             }
           }

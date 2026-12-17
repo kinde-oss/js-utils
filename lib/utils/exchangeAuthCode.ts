@@ -283,7 +283,7 @@ export const exchangeAuthCode = async ({
     // Without an access token there is nothing to keep fresh.
     if (autoRefresh && isTokenValue(data.access_token)) {
       setRefreshTimer(data.expires_in, async () => {
-        refreshToken({ domain, clientId, onRefresh });
+        refreshToken({ domain, clientId, clientSecret, onRefresh });
       });
     }
 

@@ -1212,4 +1212,47 @@ describe("exchangeAuthCode token persistence", () => {
     expect(await store.getSessionItem(StorageKeys.state)).toBeNull();
     expect(await store.getSessionItem(StorageKeys.codeVerifier)).toBeNull();
   });
+
+  it.each([
+    ["with a client secret", "secret"],
+    ["without a client secret", undefined],
+  ])(
+    "passes the client secret to the auto refresh %s",
+    async (_label, clientSecret) => {
+      const refreshSpy = vi
+        .spyOn(main, "refreshToken")
+        .mockResolvedValue({ success: true });
+      const store = new MemoryStorage();
+      setActiveStorage(store);
+      const urlParams = await setupCallback(store);
+      fetchMock.mockResponseOnce(
+        JSON.stringify({
+          access_token: "access",
+          id_token: "id",
+          refresh_token: "refresh",
+          expires_in: 3600,
+        }),
+      );
+      const onRefresh = vi.fn();
+
+      await exchangeAuthCode({
+        urlParams,
+        domain: "https://auth.myapp.com",
+        clientId: "test",
+        clientSecret,
+        redirectURL: "https://myapp.com",
+        autoRefresh: true,
+        onRefresh,
+      });
+      vi.advanceTimersByTime(3600 * 1000);
+
+      expect(refreshSpy).toHaveBeenCalledTimes(1);
+      expect(refreshSpy).toHaveBeenCalledWith({
+        domain: "https://auth.myapp.com",
+        clientId: "test",
+        clientSecret,
+        onRefresh,
+      });
+    },
+  );
 });
