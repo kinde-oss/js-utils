@@ -387,6 +387,111 @@ describe("navigateToKinde", () => {
       expect(handleResult.mock.calls[0][0].get("state")).toBe("state_123");
     });
 
+    describe("settles after a result is received", () => {
+      const dispatchResult = (result: unknown) => {
+        messageHandler?.({
+          origin: window.location.origin,
+          data: { type: "KINDE_AUTH_RESULT", result },
+        } as MessageEvent);
+      };
+
+      it("resolves when no handleResult is given", async () => {
+        const pending = createPopup({ url: "https://auth.example.com" });
+
+        dispatchResult({ code: "auth_code_123", state: "state_123" });
+
+        await expect(pending).resolves.toBe(mockPopup);
+      });
+
+      it("resolves when handleResult returns a non-promise value", async () => {
+        const handleResult = vi.fn(() => undefined) as unknown as (
+          result: URLSearchParams,
+        ) => Promise<void>;
+        const pending = createPopup({
+          url: "https://auth.example.com",
+          handleResult,
+        });
+
+        dispatchResult({ code: "auth_code_123" });
+
+        await expect(pending).resolves.toBe(mockPopup);
+        expect(handleResult).toHaveBeenCalledTimes(1);
+      });
+
+      it("rejects with the handler error as cause when handleResult rejects", async () => {
+        const handlerError = new Error("handler failed");
+        const handleResult = vi.fn().mockRejectedValue(handlerError);
+        const removeEventListener = vi.spyOn(window, "removeEventListener");
+        const pending = createPopup({
+          url: "https://auth.example.com",
+          handleResult,
+        });
+
+        dispatchResult({ code: "auth_code_123" });
+
+        const err = await pending.catch((e) => e);
+        expect(err).toBeInstanceOf(Error);
+        expect(err.message).toBe("Popup authentication failed");
+        expect(err.cause).toBe(handlerError);
+        expect(handleResult).toHaveBeenCalledTimes(1);
+        expect(removeEventListener).toHaveBeenCalledWith(
+          "message",
+          expect.any(Function),
+        );
+      });
+
+      it("rejects when handleResult throws synchronously", async () => {
+        const handlerError = new Error("sync failure");
+        const handleResult = vi.fn(() => {
+          throw handlerError;
+        });
+        const pending = createPopup({
+          url: "https://auth.example.com",
+          handleResult,
+        });
+
+        dispatchResult({ code: "auth_code_123" });
+
+        const err = await pending.catch((e) => e);
+        expect(err.message).toBe("Popup authentication failed");
+        expect(err.cause).toBe(handlerError);
+      });
+
+      it.each([undefined, null])(
+        "rejects when the result payload is %s",
+        async (result) => {
+          const handleResult = vi.fn().mockResolvedValue(undefined);
+          const pending = createPopup({
+            url: "https://auth.example.com",
+            handleResult,
+          });
+
+          dispatchResult(result);
+
+          const err = await pending.catch((e) => e);
+          expect(err.message).toBe("Popup authentication failed");
+          expect(err.cause).toBeInstanceOf(TypeError);
+          expect(handleResult).not.toHaveBeenCalled();
+        },
+      );
+
+      it("does not reject as closed when the popup closes after a failed handler", async () => {
+        const popup = { closed: false } as Window;
+        vi.spyOn(window, "open").mockReturnValue(popup);
+        const handleResult = vi.fn().mockRejectedValue(new Error("nope"));
+        const pending = createPopup({
+          url: "https://auth.example.com",
+          handleResult,
+        });
+
+        dispatchResult({ code: "auth_code_123" });
+        Object.defineProperty(popup, "closed", { value: true });
+
+        const err = await pending.catch((e) => e);
+        expect(err.message).toBe("Popup authentication failed");
+      });
+    });
+
     it("should throw 'Popup authentication failed' when the message listener throws", async () => {
       vi.spyOn(window, "addEventListener").mockImplementationOnce(() => {
         throw new Error("Listener registration failed");

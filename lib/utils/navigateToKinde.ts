@@ -180,7 +180,7 @@ export const createPopup = async ({
     });
 
   const waitForMessage = () => {
-    return new Promise<void>((resolve) => {
+    return new Promise<void>((resolve, reject) => {
       const messageHandler = (event: MessageEvent) => {
         if (event.origin !== window.location.origin) {
           return;
@@ -188,11 +188,21 @@ export const createPopup = async ({
         if (event.data && event.data.type === "KINDE_AUTH_RESULT") {
           authenticationReceived = true;
           window.removeEventListener("message", messageHandler);
-          const searchParams = new URLSearchParams();
-          Object.entries(event.data.result).forEach(([key, value]) => {
-            searchParams.append(key, value as string);
-          });
-          handleResult?.(searchParams).then(() => resolve());
+          // Once a result is received the close watcher stops, so this
+          // promise must settle here: resolve without a handler, and reject
+          // when the payload or the handler fails.
+          try {
+            const searchParams = new URLSearchParams();
+            Object.entries(event.data.result).forEach(([key, value]) => {
+              searchParams.append(key, value as string);
+            });
+            Promise.resolve(handleResult?.(searchParams)).then(
+              () => resolve(),
+              reject,
+            );
+          } catch (error) {
+            reject(error);
+          }
         }
       };
       window.addEventListener("message", messageHandler);
