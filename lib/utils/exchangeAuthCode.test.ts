@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { exchangeAuthCode } from ".";
 import { LoginRequiredError, readCallbackAuthenticationError } from "./stepUp";
 import { refreshToken } from "./token";
-import { MemoryStorage, StorageKeys } from "../sessionManager";
+import { LocalStorage, MemoryStorage, StorageKeys } from "../sessionManager";
 import {
   setActiveStorage,
   clearActiveStorage,
@@ -1051,5 +1051,165 @@ describe("exchangeAuthCode", () => {
         maxAge: null,
       }),
     });
+  });
+});
+
+describe("exchangeAuthCode token persistence", () => {
+  const setupCallback = async (
+    store: MemoryStorage | LocalStorage,
+  ): Promise<URLSearchParams> => {
+    await store.setItems({
+      [StorageKeys.state]: "state",
+      [StorageKeys.codeVerifier]: "verifier",
+    });
+    return new URLSearchParams({ code: "code", state: "state" });
+  };
+
+  beforeEach(() => {
+    fetchMock.enableMocks();
+    vi.useFakeTimers();
+    main.storageSettings.useInsecureForRefreshToken = false;
+    main.clearInsecureStorage();
+    clearActiveStorage();
+  });
+
+  afterEach(() => {
+    fetchMock.resetMocks();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    clearActiveStorage();
+    main.clearInsecureStorage();
+  });
+
+  it("stores the tokens it receives and removes a stale refresh token when none is returned", async () => {
+    const store = new MemoryStorage();
+    setActiveStorage(store);
+    await store.setSessionItem(StorageKeys.refreshToken, "stale-refresh");
+    const urlParams = await setupCallback(store);
+    fetchMock.mockResponseOnce(
+      JSON.stringify({ access_token: "access", id_token: "id" }),
+    );
+
+    const result = await exchangeAuthCode({
+      urlParams,
+      domain: "https://auth.myapp.com",
+      clientId: "test",
+      redirectURL: "https://myapp.com",
+    });
+
+    // The returned contract is unchanged.
+    expect(result).toEqual({
+      success: false,
+      error: "No access token received",
+    });
+    expect(await store.getSessionItem(StorageKeys.accessToken)).toBe("access");
+    expect(await store.getSessionItem(StorageKeys.idToken)).toBe("id");
+    expect(await store.getSessionItem(StorageKeys.refreshToken)).toBeNull();
+  });
+
+  it("removes a stale refresh token from insecure storage when none is returned", async () => {
+    const secure = new MemoryStorage();
+    const insecure = new MemoryStorage();
+    setActiveStorage(secure);
+    main.setInsecureStorage(insecure);
+    await insecure.setSessionItem(StorageKeys.refreshToken, "stale-refresh");
+    const urlParams = await setupCallback(insecure);
+    fetchMock.mockResponseOnce(
+      JSON.stringify({ access_token: "access", id_token: "id" }),
+    );
+
+    await exchangeAuthCode({
+      urlParams,
+      domain: "https://test.kinde.com",
+      clientId: "test",
+      redirectURL: "https://myapp.com",
+    });
+
+    expect(await insecure.getSessionItem(StorageKeys.refreshToken)).toBeNull();
+    expect(await secure.getSessionItem(StorageKeys.refreshToken)).toBeNull();
+    expect(await secure.getSessionItem(StorageKeys.accessToken)).toBe("access");
+  });
+
+  it("still stores a returned refresh token in insecure storage", async () => {
+    const secure = new MemoryStorage();
+    const insecure = new MemoryStorage();
+    setActiveStorage(secure);
+    main.setInsecureStorage(insecure);
+    const urlParams = await setupCallback(insecure);
+    fetchMock.mockResponseOnce(
+      JSON.stringify({
+        access_token: "access",
+        id_token: "id",
+        refresh_token: "refresh",
+      }),
+    );
+
+    const result = await exchangeAuthCode({
+      urlParams,
+      domain: "https://test.kinde.com",
+      clientId: "test",
+      redirectURL: "https://myapp.com",
+    });
+
+    expect(result.success).toBe(true);
+    expect(await insecure.getSessionItem(StorageKeys.refreshToken)).toBe(
+      "refresh",
+    );
+    expect(await secure.getSessionItem(StorageKeys.refreshToken)).toBe(
+      "refresh",
+    );
+  });
+
+  it('never writes the string "undefined" into localStorage', async () => {
+    localStorage.clear();
+    const store = new LocalStorage();
+    setActiveStorage(store);
+    const urlParams = await setupCallback(store);
+    fetchMock.mockResponseOnce(JSON.stringify({ access_token: "access" }));
+
+    await exchangeAuthCode({
+      urlParams,
+      domain: "https://auth.myapp.com",
+      clientId: "test",
+      redirectURL: "https://myapp.com",
+    });
+
+    expect(await store.getSessionItem(StorageKeys.accessToken)).toBe("access");
+    expect(await store.getSessionItem(StorageKeys.idToken)).toBeNull();
+    expect(await store.getSessionItem(StorageKeys.refreshToken)).toBeNull();
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)!;
+      expect(localStorage.getItem(key)).not.toBe("undefined");
+    }
+    localStorage.clear();
+  });
+
+  it("does not start the refresh timer when no access token is returned", async () => {
+    const timerSpy = vi.spyOn(refreshTokenTimer, "setRefreshTimer");
+    const store = new MemoryStorage();
+    setActiveStorage(store);
+    await store.setSessionItem(StorageKeys.accessToken, "old-access");
+    const urlParams = await setupCallback(store);
+    fetchMock.mockResponseOnce(
+      JSON.stringify({ refresh_token: "refresh", expires_in: 3600 }),
+    );
+
+    const result = await exchangeAuthCode({
+      urlParams,
+      domain: "https://auth.myapp.com",
+      clientId: "test",
+      redirectURL: "https://myapp.com",
+      autoRefresh: true,
+    });
+
+    expect(result).toEqual({
+      success: false,
+      error: "No access token received",
+    });
+    expect(timerSpy).not.toHaveBeenCalled();
+    expect(await store.getSessionItem(StorageKeys.accessToken)).toBeNull();
+    // Temp values are still cleared as before.
+    expect(await store.getSessionItem(StorageKeys.state)).toBeNull();
+    expect(await store.getSessionItem(StorageKeys.codeVerifier)).toBeNull();
   });
 });
