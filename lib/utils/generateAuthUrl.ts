@@ -120,7 +120,7 @@ export const generateAuthUrl = async (
     loginOptions.state = generateSecureRandomString(32);
   }
   if (activeStorage) {
-    activeStorage.setSessionItem(StorageKeys.state, loginOptions.state);
+    await activeStorage.setSessionItem(StorageKeys.state, loginOptions.state);
   }
   searchParams["state"] = loginOptions.state;
 
@@ -129,7 +129,7 @@ export const generateAuthUrl = async (
   }
   searchParams["nonce"] = loginOptions.nonce;
   if (activeStorage) {
-    activeStorage.setSessionItem(StorageKeys.nonce, loginOptions.nonce);
+    await activeStorage.setSessionItem(StorageKeys.nonce, loginOptions.nonce);
   }
 
   let returnCodeVerifier = "";
@@ -139,7 +139,10 @@ export const generateAuthUrl = async (
     const { codeVerifier, codeChallenge } = await generatePKCEPair();
     returnCodeVerifier = codeVerifier;
     if (activeStorage) {
-      activeStorage.setSessionItem(StorageKeys.codeVerifier, codeVerifier);
+      await activeStorage.setSessionItem(
+        StorageKeys.codeVerifier,
+        codeVerifier,
+      );
     }
     searchParams["code_challenge"] = codeChallenge;
   }

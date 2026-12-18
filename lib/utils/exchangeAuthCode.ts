@@ -55,6 +55,9 @@ type ExchangeAuthCodeResultError = {
 type ExchangeAuthCodeResult =
   ExchangeAuthCodeResultSuccess | ExchangeAuthCodeResultError;
 
+const isTokenValue = (value: unknown): value is string =>
+  typeof value === "string" && value !== "";
+
 const clearTempStore = async () => {
   const activeStorage = getInsecureStorage();
 
@@ -231,23 +234,43 @@ export const exchangeAuthCode = async ({
       deadline.settle();
     }
 
+    // A token the response omits is removed rather than written as
+    // `undefined`, which some stores persist as the string "undefined".
+    const tokens = [
+      [StorageKeys.accessToken, data.access_token],
+      [StorageKeys.idToken, data.id_token],
+      [StorageKeys.refreshToken, data.refresh_token],
+    ] as const;
+    const receivedTokens: Partial<Record<StorageKeys, string>> = {};
+    const missingTokens: StorageKeys[] = [];
+    for (const [key, value] of tokens) {
+      if (isTokenValue(value)) {
+        receivedTokens[key] = value;
+      } else {
+        missingTokens.push(key);
+      }
+    }
+
     const secureStore = getActiveStorage();
     try {
       if (secureStore) {
-        await secureStore.setItems({
-          [StorageKeys.accessToken]: data.access_token,
-          [StorageKeys.idToken]: data.id_token,
-          [StorageKeys.refreshToken]: data.refresh_token,
-        });
+        await secureStore.setItems(receivedTokens);
+        for (const key of missingTokens) {
+          await secureStore.removeSessionItem(key);
+        }
       }
       if (
         storageSettings.useInsecureForRefreshToken ||
         !isCustomDomain(domain)
       ) {
-        await activeStorage.setSessionItem(
-          StorageKeys.refreshToken,
-          data.refresh_token,
-        );
+        if (isTokenValue(data.refresh_token)) {
+          await activeStorage.setSessionItem(
+            StorageKeys.refreshToken,
+            data.refresh_token,
+          );
+        } else {
+          await activeStorage.removeSessionItem(StorageKeys.refreshToken);
+        }
       }
     } catch (error) {
       console.error("Failed to persist tokens to secure storage:", error);
@@ -257,9 +280,10 @@ export const exchangeAuthCode = async ({
       };
     }
 
-    if (autoRefresh) {
+    // Without an access token there is nothing to keep fresh.
+    if (autoRefresh && isTokenValue(data.access_token)) {
       setRefreshTimer(data.expires_in, async () => {
-        refreshToken({ domain, clientId, onRefresh });
+        refreshToken({ domain, clientId, clientSecret, onRefresh });
       });
     }
 

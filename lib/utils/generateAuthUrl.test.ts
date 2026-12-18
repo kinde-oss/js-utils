@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { IssuerRouteTypes, LoginOptions, PromptTypes, Scopes } from "../types";
 import { generateAuthUrl, generatePKCEPair } from "./generateAuthUrl";
 import { MemoryStorage, StorageKeys } from "../sessionManager";
@@ -633,6 +633,59 @@ describe("generateAuthUrl", () => {
     );
     expect(withReauth.url.searchParams.has("max_age")).toBe(false);
     expect(withReauth.url.searchParams.has("acr_values")).toBe(false);
+  });
+
+  describe("with async storage", () => {
+    /** A store whose writes land only after a macrotask, like a remote store. */
+    class SlowStorage extends MemoryStorage {
+      async setSessionItem(
+        itemKey: StorageKeys,
+        itemValue: unknown,
+      ): Promise<void> {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        super.setSessionItem(itemKey, itemValue);
+      }
+    }
+
+    afterEach(() => {
+      setActiveStorage(new MemoryStorage());
+    });
+
+    it("persists state, nonce and code verifier before resolving", async () => {
+      const store = new SlowStorage();
+      setActiveStorage(store);
+
+      const result = await generateAuthUrl(
+        "https://auth.example.com",
+        IssuerRouteTypes.login,
+        { clientId: "client123", redirectURL: "https://example.com" },
+      );
+
+      expect(await store.getSessionItem(StorageKeys.state)).toBe(result.state);
+      expect(await store.getSessionItem(StorageKeys.nonce)).toBe(result.nonce);
+      expect(await store.getSessionItem(StorageKeys.codeVerifier)).toBe(
+        result.codeVerifier,
+      );
+    });
+
+    it("rejects when a storage write fails", async () => {
+      const store = new MemoryStorage();
+      vi.spyOn(store, "setSessionItem").mockImplementation(
+        async (key: StorageKeys) => {
+          if (key === StorageKeys.nonce) {
+            throw new Error("storage unavailable");
+          }
+        },
+      );
+      setActiveStorage(store);
+
+      await expect(
+        generateAuthUrl("https://auth.example.com", IssuerRouteTypes.login, {
+          clientId: "client123",
+          redirectURL: "https://example.com",
+        }),
+      ).rejects.toThrow("storage unavailable");
+    });
   });
 });
 
